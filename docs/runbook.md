@@ -8,7 +8,7 @@ See `lib/env.ts` for the authoritative schema. All envs are validated at boot.
 
 | Name | Where set | Notes |
 |---|---|---|
-| `SHOPIFY_STORE_DOMAIN` | Project env | `builder-jason.myshopify.com` |
+| `SHOPIFY_STORE_DOMAIN` | Project env | `your-store.myshopify.com` |
 | `SHOPIFY_STOREFRONT_API_TOKEN` | Project env | Storefront public access token. Server-only by convention. |
 | `SHOPIFY_STOREFRONT_API_VERSION` | Project env | e.g. `2024-10` |
 | `SHOPIFY_CUSTOMER_ACCOUNT_API_URL` | Project env | From the Shopify Headless channel config. |

@@ -6,6 +6,9 @@ import { SELECTED_PRODUCTS_MAX_HANDLES } from "./types";
 import type { Product, ProductFacet, SelectedProductResult } from "./types";
 import { PRODUCT_SORT_OPTIONS } from "./sort-options";
 
+// Cache tags: each read gets a specific tag plus a broad one. The broad tags are
+// what app/api/webhooks/shopify revalidates, because some Shopify payloads
+// (inventory updates, product deletes) don't include a handle.
 interface RawProduct extends Omit<Product, "images" | "variants"> {
   images: { edges: { node: Product["images"][number] }[] };
   variants: { edges: { node: Product["variants"][number] }[] };
@@ -24,7 +27,7 @@ export async function getProductByHandle(handle: string): Promise<Product | null
   const { data } = await shopifyFetch<{ product: RawProduct | null }>({
     query: GET_PRODUCT_BY_HANDLE,
     variables: { handle },
-    tags: [`product:${handle}`],
+    tags: [`product:${handle}`, "products"],
   });
   return normalizeProduct(data.product);
 }
@@ -143,7 +146,8 @@ export async function getCollection(
   }>({
     query: GET_COLLECTION,
     variables: { handle, first, sortKey: opts.sortKey, reverse: opts.reverse, filters: opts.filters },
-    tags: [`collection:${handle}`],
+    // A collection response embeds product data, so product changes must flush it too.
+    tags: [`collection:${handle}`, "collections", "products"],
   });
   if (!data.collection) return null;
   return {

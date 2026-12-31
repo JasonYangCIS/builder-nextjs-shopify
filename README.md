@@ -1,211 +1,97 @@
 # builder-nextjs-shopify
 
-Headless **Builder.io + Shopify** sandbox storefront for `builder-jason.myshopify.com`, built on Next.js 16 (App Router) + React 19, running inside **Builder.io Fusion**.
+A reference implementation of a headless storefront built with **Next.js 16** (App Router), **Shopify** and **Builder.io**. Read it to see how the three fit together, using Builder's Gen 2 React SDK (`@builder.io/sdk-react`). It is a sandbox, not a starter kit: it isn't packaged to be cloned and run, and its UI primitives come from a separate package (`@jasonyangcis/core-ui`).
 
-## Site overview
+The demo store is themed as **Xenosphere**, a fictional sci-fi shop.
 
-**Xenosphere** is a sci-fi storefront demoing **Builder Publish <> Fusion** on a Shopify sandbox store.
-
-- **Catalogue and cart** — Storefront API products, variants, cart drawer, discounts, hosted checkout.
-- **Accounts** — Customer Account API (PKCE OAuth) with order history.
-- **Blog** — Builder-driven, with SEO/JSON-LD and `/blog/{slug}.md` output (see [Governed blog publishing](#governed-blog-publishing)).
-- **Design Codex** — design system reference at `/design-system`.
-- **Sigil Forge** — interactive sigil generator (`components/marketing/SigilForge`), registered in Builder.
-
-> **AI agents / Fusion:** start at [`AGENTS.md`](./AGENTS.md) — project map, skill/rule index, and hard architectural rules.
-
-## Stack
-
-- **Next.js 16** (App Router) — `proxy.ts` replaces `middleware.ts`; `cookies()`/`headers()` are async
-- **Builder.io** Gen-2 SDK (`@builder.io/sdk-react`)
-- **Shopify** Storefront API + Customer Account API (PKCE OAuth)
-- Tailwind 4 + shadcn/ui (new-york), design tokens in `styles/tokens.css`
-- `zod` env validation · `jose` cookie encryption · `sanitize-html` for Builder HTML
-- Vitest + Playwright + axe
-
-## Repo layout
+## How it fits together
 
 ```
-app/                  Routes + server Route Handlers (api/, preview/, products/, ...)
-components/           ui/ · layout/ · marketing/ · shopify/ · builder/
-lib/                  env · builder · auth · shopify · cart (server-only where applicable)
-utils/                cn · sanitize-html · url · date
-styles/tokens.css     design tokens
-config.ts             { apiKey, models } — single source of truth for Builder
-builder-registry.ts   central RegisteredComponent[] export
-proxy.ts              security headers (Next 16 middleware replacement)
-.builder/skills/      agent skills (load on demand)
-.builder/rules/       scoped .mdc rules
-design-system-docs/   component + token MDX docs
-docs/                 runbook + next-steps
+┌──────────────────────────────┐
+│ Builder.io                   │  Editors pick what to show.
+│ pages, blocks, blog posts    │  Stores Shopify HANDLES only,
+└──────────────────────────────┘  never product data.
+               │
+               │ ① content + handles
+               │    e.g. { shopifyProductHandle: "my-product" }
+               ▼
+┌──────────────────────────────┐   ② query by handle    ┌──────────────────────────┐
+│ Next.js server               │ ─────────────────────▶ │ Shopify                  │
+│ pages + route handlers       │                        │ Storefront API           │
+│                              │ ◀───────────────────── │ Customer Account API     │
+└──────────────────────────────┘   ③ title, price,      └──────────────────────────┘
+               │      ▲               images, inventory               │
+               │      │                                               │
+               │      └──────────── webhooks: refresh cache ──────────┘
+               │ ④ rendered page
+               ▼
+┌──────────────────────────────┐
+│ Browser                      │
+└──────────────────────────────┘
 ```
 
-## Scripts
+Builder's SDK also runs in the browser, for visual editing and tracking.
 
-| Command | Purpose |
+**The browser never calls Shopify's APIs.** Cart and account requests go to this app, which calls Shopify from the server, so tokens stay there. For login, logout and checkout, the browser is redirected to pages Shopify hosts.
+
+## Where the handles are stored
+
+| What | Where the handle is stored | How it is used |
+|---|---|---|
+| `ProductGridSelected` block | `handles[].shopifyProductHandle` | Server-fetches those products in the editor's order |
+| `ProductGrid` block | `collectionHandle` (optional) | Server-fetches that collection, or a product listing if empty |
+| `ProductCard` and `CompareCards` blocks | `productHandle` | Fetched from the browser through `/api/products` |
+| `/products/[handle]` route | `data.handle` on a `product` entry | The URL handle loads the Shopify product and, separately, the matching Builder entry |
+| `/collections/[handle]` route | `collection` entry targeting, plus `data.handle` | Targeting picks the entry; `data.handle` lists the pages to pre-build |
+
+## Where to look
+
+| To see how to… | Start at |
 |---|---|
-| `npm run dev` | Start local dev server |
-| `npm run build` | Production build |
-| `npm start` | Serve the production build |
-| `npm run lint` / `npm run typecheck` | ESLint / tsc |
-| `npm run format` | Prettier (writes changes) |
-| `npm test` / `npm run test:watch` | Vitest unit tests (single run / watch) |
-| `npm run e2e` | Playwright + axe smoke tests |
-| `npm run blog:validate` | Validate blog content (see [Governed blog publishing](#governed-blog-publishing)) |
+| Render Builder pages from a catch-all route | [`app/[...page]/page.tsx`](./app/%5B...page%5D/page.tsx) |
+| Combine Shopify product data with Builder content | [`app/products/[handle]/page.tsx`](./app/products/%5Bhandle%5D/page.tsx) |
+| Fetch Builder content | [`lib/builder/client.ts`](./lib/builder/client.ts) |
+| Render Builder content | [`components/builder/RenderBuilderContent`](./components/builder/RenderBuilderContent/RenderBuilderContent.tsx) |
+| Register your own components in Builder | [`builder-registry.ts`](./builder-registry.ts) and any `*.builder.ts` file, such as [`ProductGrid.builder.ts`](./components/shopify/ProductGrid/ProductGrid.builder.ts) |
+| Server-render data inside Builder blocks | [`lib/builder/prefetch.ts`](./lib/builder/prefetch.ts) and [`prefetchBuilderFallback.ts`](./components/builder/prefetchBuilderFallback.ts) |
+| Support live preview in the Builder editor | [`app/preview/page.tsx`](./app/preview/page.tsx) and [`proxy.ts`](./proxy.ts) |
+| Query the Storefront API | [`lib/shopify/storefront-client.ts`](./lib/shopify/storefront-client.ts), [`product.ts`](./lib/shopify/product.ts), [`queries/`](./lib/shopify/queries) |
+| Build a cart | [`app/api/cart/route.ts`](./app/api/cart/route.ts), [`lib/shopify/cart.ts`](./lib/shopify/cart.ts), [`lib/cart/useCart.ts`](./lib/cart/useCart.ts) |
+| Sign customers in (OAuth with PKCE) | [`app/api/auth/`](./app/api/auth) and [`lib/auth/`](./lib/auth) |
+| Show a customer's order history | [`app/api/customer/route.ts`](./app/api/customer/route.ts) and [`queries/customer.ts`](./lib/shopify/queries/customer.ts) |
+| Refresh cached pages when Shopify changes | [`app/api/webhooks/shopify/route.ts`](./app/api/webhooks/shopify/route.ts) |
+| Build a blog on Builder content | [`app/blog/`](./app/blog) and [`lib/blog/`](./lib/blog) |
+| Add SEO metadata, structured data and a sitemap | [`app/products/[handle]/page.tsx`](./app/products/%5Bhandle%5D/page.tsx), [`app/sitemap.ts`](./app/sitemap.ts), [`lib/blog/json-ld.ts`](./lib/blog/json-ld.ts) |
+| Validate environment variables | [`lib/env.ts`](./lib/env.ts) |
 
-## Supply-chain security
+## Builder models
 
-[Aikido Safe Chain](https://github.com/AikidoSec/safe-chain) scans npm installs for malware in CI and on Vercel.
+| Model | Kind | Used by |
+|---|---|---|
+| `page` | Page | `app/page.tsx` (home) and `app/[...page]/page.tsx` |
+| `product` | Page | Optional section below the product details |
+| `collection` | Page | `app/collections/[handle]/page.tsx` |
+| `blog-post` | Page | `app/blog/` |
+| `blog-author`, `blog-category` | Data | Referenced by blog posts |
+| `editorial-profile` | Data | Rules for the AI blog-publishing workflow |
 
-- **GitHub Actions:** the `.github/actions/setup-safe-chain` composite action runs before `npm ci` in every workflow.
-- **Vercel:** `vercel.json` runs `scripts/vercel-install.sh`, which installs Safe Chain, sets its env vars, then runs `npm ci`. Don't set an Install Command override in the Vercel dashboard, because it would bypass this.
-- **Version:** the pinned version and checksum live only in `scripts/install-safe-chain.sh`. To upgrade, update both from the [release page](https://github.com/AikidoSec/safe-chain/releases).
-- **Config:** Safe Chain's proxy breaks GitHub Packages tarball downloads (HTTP 400), so `scripts/prefetch-private-packages.sh` caches `@jasonyangcis/*` tarballs with plain npm before Safe Chain is active; `npm ci` then installs them from the cache. `@jasonyangcis/*` and `@builder.io/*` are exempt from the 48h minimum package age. These env vars are set in both the action and `scripts/vercel-install.sh`.
-- **No npm cache:** workflows deliberately omit `setup-node`'s `cache: npm`, since `npm ci` installs cached tarballs without a registry request, so Safe Chain can't scan them.
-- **Known gap:** `@jasonyangcis/*` is first-party and is not scanned (Safe Chain 1.5.27 doesn't recognize GitHub Packages tarball URLs).
-- **New workflows:** add `uses: ./.github/actions/setup-safe-chain` with `github-token: ${{ secrets.GITHUB_TOKEN }}` before any `npm`/`npx` step, and don't enable npm caching.
+`config.ts` also reserves `announcement-bar`, which no route fetches yet.
 
-## Environment
+## Before using this in production
 
-Validated by `lib/env.ts` (zod) — boot fails on missing/invalid values. See [`docs/runbook.md`](./docs/runbook.md) for required vars and how to obtain them.
+- The login callback checks the ID token's nonce but does not verify its signature against Shopify's keys.
+- There is no customer token refresh.
 
-Key rules (full list in [`.builder/rules/secrets.mdc`](./.builder/rules/secrets.mdc)):
+## What you can skip
 
-- `SHOPIFY_*` and `SESSION_SECRET` are **server-only** — never in `components/**` or client-side code.
-- Only `NEXT_PUBLIC_*` vars reach the browser.
-- Tokens encrypted with `jose` before any cookie write.
-- Webhooks HMAC-verified with `crypto.timingSafeEqual` on the raw body.
+These aren't part of the integration:
 
-## Builder.io
+- **Demo features:** Sigil Forge (`components/marketing/SigilForge`), the design system page (`/design-system`), the wishlist and CompareCards.
+- **AI tooling:** [`AGENTS.md`](./AGENTS.md) and `.builder/` are instructions for Builder.io Fusion, the AI environment this repo is developed in.
+- **Internal notes and plumbing:** `docs/plans/`, `docs/next-steps.md` and `scripts/`.
 
-- Model names live in `config.models.*` — never hardcode strings.
-- Always render via `<RenderBuilderContent>`, never `<Content>` directly.
-- Pass `userAttributes: { urlPath }` to `fetchOneEntry` for targeting and preview.
-- Live preview served only from `app/preview/page.tsx`.
+## Further reading
 
-| Model | Wired in |
-|---|---|
-| `page` | `app/[...page]/page.tsx` (catch-all), `app/page.tsx` (root) |
-| `product` | `app/products/[handle]/page.tsx` (optional section) |
-| `collection` | `app/collections/[handle]/page.tsx` |
-| `announcement-bar` | `builder-registry.ts` |
-| `blog-post` | `app/blog/[slug]/page.tsx`, `app/blog/page.tsx` |
-| `blog-author` | Resolved by `lib/builder/client.ts` |
-| `blog-category` | `app/blog/category/[slug]/page.tsx` |
-| `editorial-profile` | Fusion blog-publishing policy source |
-
-## Governed blog publishing
-
-The `blog-publishing` Fusion skill turns a structured brief and approved source material into Builder blog entries. Posts use reusable editorial components from `@jasonyangcis/core-ui`, while this app owns Builder reads, sanitization, styling, SEO, analytics, and public routes.
-
-### Workflow
-
-1. Provide a topic brief plus JSON, an attached PDF, or an API source.
-2. Normalize the source into the structured input contract and retain source/page/URL provenance.
-3. Load the draft `editorial-profile`, author, category, existing posts, and approved Media Library assets.
-4. Draft original copy with citations and approved editorial blocks.
-5. Run `npm run blog:validate` (`scripts/blog/validate-blog-cli.ts`) for required fields, links, headings, taxonomy, SEO, dates, citations, and publication state.
-6. Save to Builder as a draft first. Publish or schedule only when every required gate passes.
-
-Copyright/originality checks reduce risk but are not legal clearance. Missing sources, unsupported claims, or unapproved assets fail closed and cannot be overridden.
-
-### Structured JSON example
-
-```json
-{
-  "version": "1.0",
-  "project": {
-    "name": "Orbital Snowboards",
-    "numberOfArticles": 3
-  },
-  "audience": "Snowboard enthusiasts who enjoy science-fiction themes",
-  "contentFraming": {
-    "theme": "Space snowboards used on fictional off-world expeditions",
-    "seriesName": "Xenosphere Field Transmissions",
-    "requiredSections": [
-      "Mission profile",
-      "Deck visual analysis",
-      "System status",
-      "Source notes",
-      "Call to action"
-    ],
-    "disclosure": "The orbital setting is fictional. Product details come from linked storefront records."
-  },
-  "topics": [
-    {
-      "title": "Hydrogen Deck: Molecular Lines",
-      "primaryKeyword": "Hydrogen snowboard",
-      "productHandle": "the-collection-snowboard-hydrogen",
-      "angle": "Analyze the molecular graphics and H2 visual identity."
-    }
-  ],
-  "sources": [
-    {
-      "id": "catalogue",
-      "type": "api",
-      "url": "https://builder-nextjs-shopify-sandbox.vercel.app/api/products?limit=50",
-      "required": true
-    }
-  ],
-  "assets": {
-    "policy": "builder-media-library-only",
-    "requireAltText": true
-  },
-  "publishing": {
-    "mode": "draft",
-    "category": "orbital-snowboards",
-    "author": "builder-editorial-team",
-    "autoPublish": false
-  }
-}
-```
-
-### PDF example
-
-Attach a PDF to the Fusion request with a small manifest:
-
-```json
-{
-  "type": "pdf",
-  "file": "orbital-snowboard-brief.pdf",
-  "extract": ["product facts", "audience", "story themes", "required terminology"],
-  "citePages": true,
-  "requireExtractionReview": true
-}
-```
-
-Fusion records page-level provenance and keeps the entry in draft when extraction is ambiguous. Do not treat inferred table structure or unreadable text as verified data.
-
-### API example
-
-```json
-{
-  "type": "api",
-  "url": "https://builder-nextjs-shopify-sandbox.vercel.app/api/products?limit=50",
-  "method": "GET",
-  "mapping": {
-    "title": "products[].title",
-    "handle": "products[].handle",
-    "description": "products[].description",
-    "image": "products[].featuredImage"
-  },
-  "freshness": "fetch-at-draft-time"
-}
-```
-
-API credentials are never stored in content JSON. Authenticated sources must use an approved server-side integration, and the source URL, retrieval time, and mapped fields remain part of the provenance record.
-
-Implementation details: [`.builder/skills/blog-publishing/SKILL.md`](./.builder/skills/blog-publishing/SKILL.md) and [`docs/skills/blog-publishing.md`](./docs/skills/blog-publishing.md).
-
-## Shopify
-
-- Browser never calls Shopify directly — all Storefront calls go through `lib/shopify/*` (server-only).
-- New Shopify call → add to `lib/shopify/*`, expose via `app/api/*` Route Handler.
-- Customer Account API uses PKCE — see the `shopify-customer-auth` skill.
-
-## Docs
-
-- [`AGENTS.md`](./AGENTS.md) — project map, skill/rule index, hard rules
-- [`docs/runbook.md`](./docs/runbook.md) — env setup, dev store, tokens, webhooks
-- [`docs/next-steps.md`](./docs/next-steps.md) — deployment + validation checklist
-- [`design-system-docs/`](./design-system-docs) — component + token MDX reference
+- [`docs/runbook.md`](./docs/runbook.md): environment variables, Customer Account API setup and webhooks
+- [`docs/blog-publishing.md`](./docs/blog-publishing.md): the governed AI blog-publishing workflow
+- [`docs/supply-chain-security.md`](./docs/supply-chain-security.md): malware scanning for npm installs

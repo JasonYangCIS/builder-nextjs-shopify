@@ -14,7 +14,7 @@ Notable Next 16 changes used in this repo:
 This repo is consumed by Builder.io Fusion. Before writing code:
 
 1. Read this file end-to-end. Skill/rule tables below tell you which `.builder/skills/<name>/SKILL.md` and `.builder/rules/<name>.mdc` to load for the task.
-2. Any UI work — read `design-system-docs/AGENTS.md` and the matching component MDX in `design-system-docs/<Name>.mdx` BEFORE writing JSX.
+2. Any UI work — read `design-system-docs/AGENTS.md` and the matching component MDX in `design-system-docs/<Name>.mdx` BEFORE writing JSX. These are read-only virtual files that Fusion provides; they are not in the git repo.
 3. The dev server runs automatically. Do not instruct the user to run `npm run dev`, open `localhost`, or touch the terminal — they have no terminal access. Use `DevServerLogs` / `DevServerRestart` instead.
 4. Secrets are governed by `.builder/rules/secrets.mdc` (`alwaysApply: true`). Re-read it before editing any file under `app/`, `components/`, `lib/auth/**`, `lib/shopify/**`, or `proxy.ts`.
 5. Builder model names live in `config.ts`. Never hardcode model strings. Never use `<Content>` directly — always `RenderBuilderContent`.
@@ -32,13 +32,13 @@ app/                      — Next.js 16 App Router (routes, route handlers)
   api/                    — server-only Route Handlers (cart, auth, customer, webhooks, og)
   preview/                — Builder live-preview ONLY here
 components/
-  ui/                     — shadcn/ui primitives (Button, Input, Label, Card, Badge, Dialog)
   layout/                 — Header, Footer, MobileMenu, AccountMenu
   shopify/                — ProductGrid, ProductCard, PriceDisplay, VariantPicker,
                             QuantityStepper, InventoryBadge, AddToCartButton, CartDrawer,
                             CartLineItem, DiscountCodeInput, CheckoutButton, LoginButton,
                             OrderHistoryList, ProductDetail
-  marketing/              — HeroSplit, HeroCentered, AnnouncementBar, FaqList
+  marketing/              — HeroSplit, HeroCentered, FaqList, SigilForge
+  blog/                   — blog listing, article header, rich text
   builder/                — RenderBuilderContent, BuilderDesignTokens
 lib/
   env.ts                  — zod-parsed envs (server-only)
@@ -50,6 +50,7 @@ utils/                    — cn, sanitize-html, register-insert-menu, url, date
 styles/tokens.css         — design tokens
 proxy.ts                  — security headers + (future) token refresh
 config.ts                 — { apiKey, models }
+                            (UI primitives such as Button, Input and AnnouncementBar come from `@jasonyangcis/core-ui`)
 builder-registry.ts       — assembles per-component `<Name>.builder.ts` configs into the RegisteredComponent[] export
 .builder/skills/          — agent skills
 .builder/rules/           — agent rules (mdc)
